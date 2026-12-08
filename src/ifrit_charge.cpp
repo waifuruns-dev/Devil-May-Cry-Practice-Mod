@@ -31,10 +31,10 @@ constexpr uint8_t kWindowBit = 0x40;
 enum class Rule { TimesFour, Meteor, Plus700 };
 struct MoveInfo { const char* name; Rule rule; };
 const std::map<int, MoveInfo> kMoves = {
-    {0x3D, {"Ifrit charge (0x3D)", Rule::TimesFour}},  // power x4 in the window, else x(1 + frames/10)
-    {0x36, {"Ifrit charge (0x36)", Rule::TimesFour}},  // same rule
-    {0x25, {"Meteor", Rule::Meteor}},                  // +0x300 in the window, else +5 per frame
-    {0x32, {"Ifrit charge (0x32)", Rule::Plus700}},    // +0x700 in the window, else +8 per frame
+    {0x3D, {"Ifrit charge", Rule::TimesFour}},  // power x4 in the window, else x(1 + frames/10)
+    {0x36, {"Ifrit charge", Rule::TimesFour}},  // same rule
+    {0x32, {"Ifrit charge", Rule::Plus700}},    // +0x700 in the window, else +8 per frame
+    // Meteor (0x25: +0x300 in the window, else +5 per frame) has no bar: it doesn't charge the same way.
 };
 
 struct Sample {
