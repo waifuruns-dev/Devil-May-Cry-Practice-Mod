@@ -182,6 +182,8 @@ directed and tested in-game by waifu.
 VERSION HISTORY
 ---------------
 1.5.0  Ifrit charge bar: charge frames, the max-charge window and the release result on screen.
+       Steam save storage is found with older steam_api64.dll versions too (the 2018 game build);
+       the log says which way it was found, or what was missing.
 1.4.1  Update-proofing: the last fixed addresses (in-memory save, HP / DT bars, room timer, rank
        criteria, INI addresses) are now found in the game's code at start, like the rest.
 1.4.0  The overlay is drawn before capture software sees the frame (shows in OBS with "Capture

@@ -8,6 +8,11 @@
 #include <cstdio>
 #include <mutex>
 #include <set>
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <string>
 
 #include "log.h"
 
@@ -166,19 +171,118 @@ bool HookedStreamClose(void* self, UGCFileWriteStreamHandle_t h) {
     return g_origStreamClose(self, h);
 }
 
-void* RemoteStorage() {
+// Finding ISteamRemoteStorage. Different builds of the game ship different steam_api64.dll
+// versions, which offer different ways in, and the game asks for a particular interface version.
+// The version the game uses is read from its own files, then every known route is tried:
+//   1. flat API getter        SteamAPI_SteamRemoteStorage_v0NN        (newer SDKs)
+//   2. old exported accessor  SteamRemoteStorage()                     (old SDKs)
+//   3. SteamInternal_FindOrCreateUserInterface(user, version)          (2018+ SDKs)
+//   4. ISteamClient::GetISteamRemoteStorage(user, pipe, version)       (any SDK)
+// Only versions 013-016 are accepted: the functions hooked below sit in the same vtable slots in
+// all of them (012 and older lay them out differently).
+std::string g_rsVersion;        // e.g. "STEAMREMOTESTORAGE_INTERFACE_VERSION014"
+std::string g_rsRoute;          // which route found it (for the log)
+
+bool FindString(HMODULE mod, const char* prefix, std::string& out) {
+    if (!mod) return false;
+    const auto base = reinterpret_cast<const uint8_t*>(mod);
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    const size_t size = nt->OptionalHeader.SizeOfImage, n = strlen(prefix);
+    const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
+        if (!(sec->Characteristics & IMAGE_SCN_MEM_READ) || (sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+        const uint8_t* p = base + sec->VirtualAddress;
+        const size_t len = std::min<size_t>(sec->Misc.VirtualSize, size - sec->VirtualAddress);
+        for (size_t j = 0; j + n + 3 <= len; ++j) {
+            if (memcmp(p + j, prefix, n) != 0) continue;
+            const char* d = reinterpret_cast<const char*>(p + j + n);
+            if (isdigit((unsigned char)d[0]) && isdigit((unsigned char)d[1]) && isdigit((unsigned char)d[2])) {
+                out.assign(reinterpret_cast<const char*>(p + j), n + 3);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+std::string DetectVersion(HMODULE api) {
+    std::string v;
+    const char* prefix = "STEAMREMOTESTORAGE_INTERFACE_VERSION";
+    if (FindString(GetModuleHandleW(nullptr), prefix, v)) return v;  // what the game itself asks for
+    if (FindString(api, prefix, v)) return v;
+    return std::string(prefix) + "016";
+}
+
+bool VersionOk(const std::string& v) {
+    const int n = atoi(v.c_str() + v.size() - 3);
+    return n >= 13 && n <= 16;
+}
+
+void* RemoteStorage(bool logDetails) {
     HMODULE api = GetModuleHandleW(L"steam_api64.dll");
-    if (!api) return nullptr;
+    if (!api) {
+        if (logDetails) dlog::Write("[Steam] steam_api64.dll isn't loaded (yet)");
+        return nullptr;
+    }
+    if (g_rsVersion.empty()) {
+        g_rsVersion = DetectVersion(api);
+        dlog::Write("[Steam] the game uses %s%s", g_rsVersion.c_str(),
+                    VersionOk(g_rsVersion) ? "" : " (not supported: the save hooks need versions 013-016)");
+    }
+    if (!VersionOk(g_rsVersion)) return nullptr;
+    const char* ver = g_rsVersion.c_str();
+    const std::string num = g_rsVersion.substr(g_rsVersion.size() - 3);
+
     using Getter = void* (*)();
-    for (const char* fn : {"SteamAPI_SteamRemoteStorage_v016", "SteamRemoteStorage"})
-        if (auto g = reinterpret_cast<Getter>(GetProcAddress(api, fn)))
-            if (void* p = g()) return p;
-    // Older SDKs: SteamInternal_FindOrCreateUserInterface(user, version).
-    using GetUser = int32_t (*)();
+    using GetHandle = int32_t (*)();
     using Find = void* (*)(int32_t, const char*);
-    auto user = reinterpret_cast<GetUser>(GetProcAddress(api, "SteamAPI_GetHSteamUser"));
+    using CreateIf = void* (*)(const char*);
+    auto flat = reinterpret_cast<Getter>(GetProcAddress(api, ("SteamAPI_SteamRemoteStorage_v" + num).c_str()));
+    auto old = reinterpret_cast<Getter>(GetProcAddress(api, "SteamRemoteStorage"));
+    auto user = reinterpret_cast<GetHandle>(GetProcAddress(api, "SteamAPI_GetHSteamUser"));
+    auto pipe = reinterpret_cast<GetHandle>(GetProcAddress(api, "SteamAPI_GetHSteamPipe"));
     auto find = reinterpret_cast<Find>(GetProcAddress(api, "SteamInternal_FindOrCreateUserInterface"));
-    if (user && find) return find(user(), "STEAMREMOTESTORAGE_INTERFACE_VERSION016");
+    auto client = reinterpret_cast<Getter>(GetProcAddress(api, "SteamClient"));
+    auto create = reinterpret_cast<CreateIf>(GetProcAddress(api, "SteamInternal_CreateInterface"));
+    const int32_t hUser = user ? user() : 0, hPipe = pipe ? pipe() : 0;
+    if (logDetails)
+        dlog::Write("[Steam] steam_api64.dll has: flat getter %s, SteamRemoteStorage %s, FindOrCreateUserInterface %s, "
+                    "SteamClient %s, CreateInterface %s; Steam user %d, pipe %d",
+                    flat ? "yes" : "no", old ? "yes" : "no", find ? "yes" : "no", client ? "yes" : "no",
+                    create ? "yes" : "no", hUser, hPipe);
+
+    if (flat) if (void* p = flat()) { g_rsRoute = "flat API getter"; return p; }
+    if (old) if (void* p = old()) { g_rsRoute = "SteamRemoteStorage()"; return p; }
+    if (!hUser || !hPipe) return nullptr;  // Steam isn't initialised in the game yet
+    if (find) if (void* p = find(hUser, ver)) { g_rsRoute = "FindOrCreateUserInterface"; return p; }
+
+    // ISteamClient: GetISteamRemoteStorage is slot 17 in ISteamClient 012-020.
+    void* sc = client ? client() : nullptr;
+    if (!sc && create) {
+        char name[32];
+        for (int v = 20; v >= 12 && !sc; --v) {
+            snprintf(name, sizeof(name), "SteamClient%03d", v);
+            sc = create(name);
+        }
+    }
+    if (!sc) {
+        if (HMODULE cl = GetModuleHandleW(L"steamclient64.dll")) {
+            using ClientCreate = void* (*)(const char*, int*);
+            if (auto ci = reinterpret_cast<ClientCreate>(GetProcAddress(cl, "CreateInterface"))) {
+                char name[32];
+                for (int v = 20; v >= 12 && !sc; --v) {
+                    snprintf(name, sizeof(name), "SteamClient%03d", v);
+                    sc = ci(name, nullptr);
+                }
+            }
+        }
+    }
+    if (sc) {
+        using GetRS = void* (*)(void*, int32_t, int32_t, const char*);
+        auto get = reinterpret_cast<GetRS>((*reinterpret_cast<void***>(sc))[17]);
+        if (void* p = get(sc, hUser, hPipe, ver)) { g_rsRoute = "ISteamClient"; return p; }
+    }
     return nullptr;
 }
 
@@ -188,8 +292,11 @@ bool Hook(void** vt, int slot, void* detour, void** orig) {
 
 DWORD WINAPI InstallThread(LPVOID) {
     void* rs = nullptr;
-    for (int i = 0; i < 600 && !(rs = RemoteStorage()); ++i) Sleep(100);
+    // Up to 2 minutes (Steam can be slow to come up). Details in the log on the first try and
+    // every 10 seconds, so a failure says what was missing.
+    for (int i = 0; i < 1200 && !(rs = RemoteStorage(i % 100 == 0)); ++i) Sleep(100);
     if (!rs) {
+        RemoteStorage(true);
         dlog::Write("[Steam] remote storage not found: the practice save can't be kept apart (the mod stays off)");
         return 0;
     }
@@ -204,7 +311,8 @@ DWORD WINAPI InstallThread(LPVOID) {
     g_origStreamCancel = reinterpret_cast<StreamCloseFn>(vt[kFileWriteStreamCancel]);
     g_installed = ok;
     g_rs = rs;
-    dlog::Write("[Steam] save redirect %s (remote storage at %p)", ok ? "ready" : "FAILED", rs);
+    dlog::Write("[Steam] save redirect %s (remote storage at %p, %s, via %s)", ok ? "ready" : "FAILED", rs,
+                g_rsVersion.c_str(), g_rsRoute.c_str());
     return 0;
 }
 
