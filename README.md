@@ -14,6 +14,13 @@ A practice tool for individual-level (IL) runs of Devil May Cry 1 (HD Collection
 - export a preset to slot 10 of the real save, to play it without the mod
 - capture-safe: drawn before OBS sees the frame, with a "PRACTICE MOD" tag while on
 
+### Ifrit charge bar (F5)
+![Ifrit charge bar](docs/ifrit_charge_bar.png)
+
+Each charge frame is coloured by the damage a release on it gives: grey up to full charge (x4), yellow
+to red above it, with an arrow on the best frame (49, x5.9; the full-charge window, frames 50-56, is
+the cyan line). Missions played with the bar on don't count for PBs.
+
 Player instructions are in `README.txt` (the one that ships in the release zip).
 
 ## Source layout
