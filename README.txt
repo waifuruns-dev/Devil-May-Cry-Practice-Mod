@@ -85,19 +85,20 @@ hides it).
 
 Middle of the screen, a third of the way up: the Ifrit charge bar (F5 turns it on / off; off when
 the game starts). While it is on, the mission you are playing doesn't count for PBs, the same as
-after a room restart: the PB line says "No PB: Ifrit charge bar used". It shows while you charge an
-Ifrit attack (not Meteor, which charges differently). Each frame of the charge (56 frames) is coloured by the damage a release on that frame
-gives: grey up to the full-charge damage, yellow to red above it, and a white arrow over the best
-frame. The frames you've charged so far are bright, the rest dimmed, with a white line on the
-current frame. The cyan line under the bar is the full-charge window. Above the bar: the frame and
-the multiplier a release now would give; under it, full charge vs the best frame.
+after a room restart: the PB line says "No PB: Ifrit charge bar used". It shows while you charge
+an Ifrit attack (not Meteor, which charges differently). Each frame of the charge (56 frames) is
+coloured by the damage a release on that frame gives: grey up to the full-charge damage, yellow
+to red above it, and a white arrow over the best frame. The frames you've charged so far are
+bright, the rest dimmed, with a white line on the current frame. The cyan line under the bar is
+the full-charge window. Above the bar: the frame and the multiplier a release now would give;
+under it, full charge vs the best frame.
 After you let go: the multiplier you got (BEST / above full charge / full charge / below) and the
 attack power the game actually set. Every release is also written to dmc1_practice.log.
 [IfritCharge] in the INI moves or resizes it, or turns it off.
-How the game does it: holding the button adds 1 to a charge counter every frame. Letting go while
-the full-charge window is on gives a fixed bonus (x4 attack power);
-letting go outside it gives a bonus that grows with the frames (x(1 + frames/10) on the x4 moves),
-which passes x4 after frame 30. So holding past the window does more damage than full charge.
+How the game does it: holding the button adds 1 to a charge counter every frame, the frame you
+let go on included. Letting go while the full-charge window is on (frames 50-56) gives a fixed
+x4 attack power; letting go before it gives x(1 + frames/10), which passes x4 after frame 30.
+So the best release is frame 49, the last frame before full charge: x5.9.
 
 Personal bests are kept per preset and mission in dmc1_practice_pbs.txt: loading a preset files
 your times under its name, so "DMD LDK" and a Normal setup for the same mission don't mix.
