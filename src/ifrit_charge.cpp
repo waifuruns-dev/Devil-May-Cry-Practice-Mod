@@ -75,7 +75,9 @@ Sample g_prev;
 int g_risingFrames = 0;         // consecutive frame-counter increases seen in a charge move
 Charge g_charge;
 Result g_result;
-std::map<int, Window> g_learned;  // per move: earliest / latest window frame seen this session
+// Per move: earliest / latest window frame seen. 0x3D measured in game (log of 2026-12-08): the
+// window is on from frame 50 to the end of the charge (56), so frame 49 is the best release.
+std::map<int, Window> g_learned = {{0x3D, Window{50, 56}}};
 std::map<int, int> g_longest;      // per move: longest charge seen this session
 bool g_barOn = false;             // F5
 bool g_keyDown = false;
@@ -197,10 +199,17 @@ void ifrit_charge::Update(bool focused) {
             r = Result();
             r.show = true;
             r.move = g_charge.move;
-            r.frames = g_charge.frames;
+            // The release frame counts too: the game adds that frame before it works out the
+            // damage, so the counter it uses is one more than the last one seen while holding.
+            r.frames = (s.state[1] == g_charge.move && s.frames > (uint32_t)g_charge.frames) ? (int)s.frames
+                                                                                           : g_charge.frames + 1;
             r.inWindow = (s.state[1] == g_charge.move) ? s.releasedMax != 0 : g_charge.windowNow;
             r.before = g_charge.power;
             r.seen = g_charge.seen;
+            if (r.inWindow) {  // the game's own verdict: the window was on at the release frame
+                if (r.seen.first < 0 || r.frames < r.seen.first) r.seen.first = r.frames;
+                if (r.frames > r.seen.last) r.seen.last = r.frames;
+            }
             r.at = now;
             if (s.power != r.before) { r.after = s.power; r.afterKnown = true; }
             Learn(r.move, r.seen);
@@ -260,7 +269,8 @@ void ifrit_charge::Draw() {
     if (!live && !g_result.show) return;
 
     const int move = live ? g_charge.move : g_result.move;
-    const int frames = live ? g_charge.frames : g_result.frames;
+    // Live: the frame a release right now lands on (the counter so far + the release frame).
+    const int frames = live ? g_charge.frames + 1 : g_result.frames;
     const int16_t power = live ? g_charge.power : g_result.before;
     Window win = g_learned.count(move) ? g_learned[move] : Window();
     const Window seen = live ? g_charge.seen : g_result.seen;
@@ -334,7 +344,8 @@ void ifrit_charge::Draw() {
     dl->AddRect(lo, hi, IM_COL32(255, 255, 255, 160), 3 * k, 0, 1.5f * k);
 
     char buf[160];
-    const float nowMult = live ? Mult(move, frames, Window{g_charge.windowNow ? frames : -1, g_charge.windowNow ? frames : -1}, power)
+    const Window nowWin = win.first >= 0 ? win : Window{g_charge.windowNow ? frames : -1, g_charge.windowNow ? frames : -1};
+    const float nowMult = live ? Mult(move, frames, nowWin, power)
                                : (g_result.afterKnown && g_result.before ? (float)g_result.after / g_result.before
                                                                           : Mult(move, frames, win, power));
     const ImU32 nowColor = nowMult > fullMult + 1e-4f ? FrameColor(nowMult) : white;
