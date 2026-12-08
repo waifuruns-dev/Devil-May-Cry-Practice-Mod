@@ -83,18 +83,18 @@ Under the criteria, a reminder of the F1 / F2 / F3 / F4 keys (ShowKeyHints = 0 i
 hides it).
 
 Middle of the screen, a third of the way up: the Ifrit charge bar, while you charge an Ifrit
-attack. It shows:
-  - the charge frames so far (ticks every 10 frames)
-  - the move's max-charge window in green. The game switches it on and off with the move's
-    animation; the bar learns where it is from your charges, so it's marked from the second one
-  - the bar's colour: gold before the window, green while it's on, red once you're past it
-  - under it, what letting go right now would do to Dante's attack power
-After you let go: the frame you released on, MAX / EARLY / LATE, and the attack power the game
-actually set. Every release is also written to dmc1_practice.log. [IfritCharge] in the INI moves
-or resizes it, or turns it off.
-How the game does it: holding the button adds 1 to a charge counter every frame. If you let go
-while the window is on, the move gets its fixed max bonus (x4 attack power on two of the moves,
-+768 on Meteor); otherwise the bonus is worked out from the frame count instead.
+attack. Each frame of the charge (56 frames) is coloured by the damage a release on that frame
+gives: grey up to the full-charge damage, yellow to red above it, and a white arrow over the best
+frame. The frames you've charged so far are bright, the rest dimmed, with a white line on the
+current frame. The cyan line under the bar is the full-charge window. Above the bar: the frame and
+the multiplier a release now would give; under it, full charge vs the best frame.
+After you let go: the multiplier you got (BEST / above full charge / full charge / below) and the
+attack power the game actually set. Every release is also written to dmc1_practice.log.
+[IfritCharge] in the INI moves or resizes it, or turns it off.
+How the game does it: holding the button adds 1 to a charge counter every frame. Letting go while
+the full-charge window is on gives a fixed bonus (x4 attack power, +768 on Meteor);
+letting go outside it gives a bonus that grows with the frames (x(1 + frames/10) on the x4 moves),
+which passes x4 after frame 30. So holding past the window does more damage than full charge.
 
 Personal bests are kept per preset and mission in dmc1_practice_pbs.txt: loading a preset files
 your times under its name, so "DMD LDK" and a Normal setup for the same mission don't mix.

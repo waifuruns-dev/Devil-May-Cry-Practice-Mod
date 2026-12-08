@@ -101,6 +101,7 @@ struct Config {
     bool ifritChargeEnabled = true;
     float ifritChargePosY = 0.667f;        // bar centre, as a fraction of the screen height from the top
     float ifritChargeWidth = 560.0f;       // bar width in pixels at 1440p (scaled like the rest)
+    int ifritChargeFrames = 56;            // frames the bar shows (longer only if a charge goes further)
     double ifritChargeHoldSeconds = 2.5;   // how long the result stays up after a release
 
     MissionTimerDef missionTimer;

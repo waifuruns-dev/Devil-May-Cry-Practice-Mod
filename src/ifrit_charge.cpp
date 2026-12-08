@@ -75,6 +75,7 @@ int g_risingFrames = 0;         // consecutive frame-counter increases seen in a
 Charge g_charge;
 Result g_result;
 std::map<int, Window> g_learned;  // per move: earliest / latest window frame seen this session
+std::map<int, int> g_longest;      // per move: longest charge seen this session
 
 bool Read(uintptr_t addr, void* out, size_t n) {
     SIZE_T got = 0;
@@ -216,6 +217,25 @@ void ifrit_charge::Update() {
     g_prev = s;
 }
 
+namespace {
+
+// Damage on release at each charge frame, relative to the attack power before the bonus. A frame
+// inside the max-charge window gets the window's fixed bonus (x4 on most moves); outside it the
+// bonus grows with the frames, so late releases outside the window beat it.
+float Mult(int move, int f, const Window& win, int16_t power) {
+    const int16_t p = power > 0 ? power : 1000;
+    const bool in = win.first >= 0 && f >= win.first && f <= win.last;
+    return (float)Predict(move, f, in, p) / p;
+}
+
+ImU32 Lerp(ImU32 a, ImU32 b, float t) {
+    t = std::min(1.0f, std::max(0.0f, t));
+    auto ch = [&](int sh) { return (int)(((a >> sh) & 0xFF) * (1 - t) + ((b >> sh) & 0xFF) * t) << sh; };
+    return (ImU32)(ch(0) | ch(8) | ch(16) | ch(24));
+}
+
+}  // namespace
+
 void ifrit_charge::Draw() {
     if (!g_config.ifritChargeEnabled) return;
     const bool live = g_charge.active;
@@ -223,8 +243,28 @@ void ifrit_charge::Draw() {
 
     const int move = live ? g_charge.move : g_result.move;
     const int frames = live ? g_charge.frames : g_result.frames;
-    const Window learned = g_learned.count(move) ? g_learned[move] : Window();
+    const int16_t power = live ? g_charge.power : g_result.before;
+    Window win = g_learned.count(move) ? g_learned[move] : Window();
     const Window seen = live ? g_charge.seen : g_result.seen;
+    if (seen.first >= 0) {
+        if (win.first < 0 || seen.first < win.first) win.first = seen.first;
+        if (seen.last > win.last) win.last = seen.last;
+    }
+
+    // Scale: up to the longest charge the move allows (56 frames; longer only if a
+    // charge actually went further).
+    int& longest = g_longest[move];
+    longest = std::max(longest, frames);
+    const int scale = std::max(g_config.ifritChargeFrames, longest);
+
+    // Damage at each frame, and the full-charge (window) value it should beat.
+    const float fullMult = Mult(move, 0, Window{0, 0}, power);  // the window's fixed bonus
+    float best = fullMult;
+    int bestFrame = -1;
+    for (int f = 0; f <= scale; ++f) {
+        const float m = Mult(move, f, win, power);
+        if (m > best + 1e-4f) { best = m; bestFrame = f; }
+    }
 
     const float k = overlay::UiScale();
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
@@ -232,74 +272,77 @@ void ifrit_charge::Draw() {
     const float cx = screen.x * 0.5f;
     const float cy = screen.y * g_config.ifritChargePosY;
     const ImVec2 lo(cx - w * 0.5f, cy - h * 0.5f), hi(cx + w * 0.5f, cy + h * 0.5f);
-
-    // Scale: enough room past the window (or the charge so far) to see the whole move.
-    int scale = 60;
-    scale = std::max(scale, learned.last + 20);
-    scale = std::max(scale, seen.last + 20);
-    scale = std::max(scale, frames + 10);
-    scale = (scale + 9) / 10 * 10;
-    auto X = [&](float f) { return lo.x + w * std::min(1.0f, std::max(0.0f, f / scale)); };
+    const float cell = w / (scale + 1);
+    auto X = [&](int f) { return lo.x + cell * f; };
 
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* font = ImGui::GetFont();
     const float text = 24.0f * k, small = 19.0f * k;
     const ImU32 white = IM_COL32(255, 255, 255, 255), dim = IM_COL32(190, 190, 190, 255);
-    const ImU32 green = IM_COL32(90, 225, 110, 255), gold = IM_COL32(245, 190, 60, 255), red = IM_COL32(235, 80, 70, 255);
+    const ImU32 grey = IM_COL32(95, 95, 105, 255), yellow = IM_COL32(250, 215, 70, 255),
+                hot = IM_COL32(255, 70, 40, 255), cyan = IM_COL32(90, 200, 255, 255);
     auto Shadowed = [&](float size, ImVec2 p, ImU32 c, const char* s) {
         dl->AddText(font, size, ImVec2(p.x + 2 * k, p.y + 2 * k), IM_COL32(0, 0, 0, 200), s);
         dl->AddText(font, size, p, c, s);
     };
+    // Colour of a frame: grey up to the full-charge damage, then yellow -> red up to the best frame.
+    auto FrameColor = [&](float m) {
+        if (m <= fullMult + 1e-4f) return Lerp(IM_COL32(60, 60, 70, 255), grey, fullMult > 1 ? (m - 1) / (fullMult - 1) : 1);
+        return Lerp(yellow, hot, best > fullMult ? (m - fullMult) / (best - fullMult) : 1);
+    };
 
-    // Background and the window zone (from every charge of this move so far, and this one).
-    dl->AddRectFilled(ImVec2(lo.x - 4 * k, lo.y - 4 * k), ImVec2(hi.x + 4 * k, hi.y + 4 * k), IM_COL32(0, 0, 0, 150),
-                      6 * k);
-    dl->AddRectFilled(lo, hi, IM_COL32(40, 40, 40, 220), 4 * k);
-    Window zone = learned;
-    if (seen.first >= 0) {
-        if (zone.first < 0 || seen.first < zone.first) zone.first = seen.first;
-        if (seen.last > zone.last) zone.last = seen.last;
+    dl->AddRectFilled(ImVec2(lo.x - 4 * k, lo.y - 4 * k), ImVec2(hi.x + 4 * k, hi.y + 4 * k), IM_COL32(0, 0, 0, 150), 6 * k);
+    // Every frame of the move: dim ahead of the charge, bright for the frames charged so far.
+    for (int f = 0; f <= scale; ++f) {
+        const ImU32 c = FrameColor(Mult(move, f, win, power));
+        const ImU32 a = f <= frames ? 0xFF000000 : 0x55000000;
+        dl->AddRectFilled(ImVec2(X(f), lo.y), ImVec2(X(f + 1), hi.y), (c & 0x00FFFFFF) | a);
     }
-    if (zone.first >= 0)
-        dl->AddRectFilled(ImVec2(X((float)zone.first - 0.5f), lo.y), ImVec2(X((float)zone.last + 0.5f), hi.y),
-                          IM_COL32(60, 170, 80, 120));
+    // Full-charge window: a cyan bracket under the bar.
+    if (win.first >= 0) {
+        const float y = hi.y + 3 * k;
+        dl->AddLine(ImVec2(X(win.first), y), ImVec2(X(win.last + 1), y), cyan, 3 * k);
+    }
+    // Best frame: a white tick above the bar.
+    if (bestFrame >= 0)
+        dl->AddTriangleFilled(ImVec2(X(bestFrame) + cell * 0.5f, lo.y - 2 * k),
+                              ImVec2(X(bestFrame) + cell * 0.5f - 6 * k, lo.y - 11 * k),
+                              ImVec2(X(bestFrame) + cell * 0.5f + 6 * k, lo.y - 11 * k), white);
+    // Ticks every 10 frames, the current frame, the outline.
+    for (int f = 10; f <= scale; f += 10)
+        dl->AddLine(ImVec2(X(f), hi.y - h * 0.3f), ImVec2(X(f), hi.y), IM_COL32(255, 255, 255, 110), 1.0f * k);
+    const float cur = X(std::min(frames, scale) + 1);
+    dl->AddLine(ImVec2(cur, lo.y - 3 * k), ImVec2(cur, hi.y + 3 * k), white, 2.5f * k);
+    dl->AddRect(lo, hi, IM_COL32(255, 255, 255, 160), 3 * k, 0, 1.5f * k);
 
-    // Fill: the charge so far. Green while the window is on, gold before it, red once it's past.
-    bool inWindow = live ? g_charge.windowNow : g_result.inWindow;
-    ImU32 fill = gold;
-    if (inWindow) fill = green;
-    else if (zone.last >= 0 && frames > zone.last) fill = red;
-    dl->AddRectFilled(lo, ImVec2(X((float)frames), hi.y), (fill & 0x00FFFFFF) | 0xE6000000, 4 * k);
-
-    // Ticks every 10 frames.
-    for (int f = 10; f < scale; f += 10)
-        dl->AddLine(ImVec2(X((float)f), hi.y - h * 0.3f), ImVec2(X((float)f), hi.y), IM_COL32(255, 255, 255, 90), 1.0f * k);
-    dl->AddRect(lo, hi, IM_COL32(255, 255, 255, 160), 4 * k, 0, 1.5f * k);
-
-    // Text above: move and frame count.
     char buf[160];
-    Shadowed(text, ImVec2(lo.x, lo.y - text - 8 * k), white, MoveName(move));
-    snprintf(buf, sizeof(buf), "frame %d", frames);
-    const float bw = font->CalcTextSizeA(text, FLT_MAX, 0, buf).x;
-    Shadowed(text, ImVec2(hi.x - bw, lo.y - text - 8 * k), inWindow ? green : white, buf);
+    const float nowMult = live ? Mult(move, frames, Window{g_charge.windowNow ? frames : -1, g_charge.windowNow ? frames : -1}, power)
+                               : (g_result.afterKnown && g_result.before ? (float)g_result.after / g_result.before
+                                                                          : Mult(move, frames, win, power));
+    const ImU32 nowColor = nowMult > fullMult + 1e-4f ? FrameColor(nowMult) : white;
 
-    // Text below: what a release now would give, or what the release gave.
-    float y = hi.y + 8 * k;
+    // Above: move name, frame and the damage a release now gives.
+    Shadowed(text, ImVec2(lo.x, lo.y - text - 14 * k), white, MoveName(move));
+    snprintf(buf, sizeof(buf), "frame %d   x%.2f", frames, nowMult);
+    float tw = font->CalcTextSizeA(text, FLT_MAX, 0, buf).x;
+    Shadowed(text, ImVec2(hi.x - tw, lo.y - text - 14 * k), nowColor, buf);
+
+    // Below: full charge vs best, or the release result.
+    float y = hi.y + 10 * k;
     if (live) {
-        const int16_t p = g_charge.power, out = Predict(move, frames, inWindow, p);
-        if (inWindow) snprintf(buf, sizeof(buf), "MAX - release now: power %d -> %d", p, out);
-        else snprintf(buf, sizeof(buf), "release now: power %d -> %d (x%.2f)", p, out, p ? (double)out / p : 0.0);
-        const float tw = font->CalcTextSizeA(small, FLT_MAX, 0, buf).x;
-        Shadowed(small, ImVec2(cx - tw * 0.5f, y), inWindow ? green : dim, buf);
+        if (bestFrame >= 0) snprintf(buf, sizeof(buf), "full charge x%.2f    best: frame %d  x%.2f", fullMult, bestFrame, best);
+        else snprintf(buf, sizeof(buf), "full charge x%.2f", fullMult);
+        tw = font->CalcTextSizeA(small, FLT_MAX, 0, buf).x;
+        Shadowed(small, ImVec2(cx - tw * 0.5f, y), dim, buf);
     } else {
         const Result& r = g_result;
-        const char* verdict = r.inWindow ? "MAX" : (zone.first >= 0 && r.frames < zone.first) ? "EARLY"
-                              : (zone.last >= 0 && r.frames > zone.last) ? "LATE" : "not max";
-        snprintf(buf, sizeof(buf), "Released on frame %d: %s", r.frames, verdict);
-        float tw = font->CalcTextSizeA(text, FLT_MAX, 0, buf).x;
-        Shadowed(text, ImVec2(cx - tw * 0.5f, y), r.inWindow ? green : (zone.last >= 0 && r.frames > zone.last) ? red : gold, buf);
+        const char* verdict = nowMult >= best - 1e-4f ? "BEST" : nowMult > fullMult + 1e-4f ? "above full charge"
+                              : r.inWindow ? "full charge" : "below full charge";
+        snprintf(buf, sizeof(buf), "Released on frame %d: x%.2f  (%s)", r.frames, nowMult, verdict);
+        tw = font->CalcTextSizeA(text, FLT_MAX, 0, buf).x;
+        Shadowed(text, ImVec2(cx - tw * 0.5f, y), nowMult > fullMult + 1e-4f ? nowColor : white, buf);
         y += text + 4 * k;
-        if (r.afterKnown && r.before) snprintf(buf, sizeof(buf), "attack power %d -> %d (x%.2f)", r.before, r.after, (double)r.after / r.before);
+        if (r.afterKnown && r.before) snprintf(buf, sizeof(buf), "attack power %d -> %d", r.before, r.after);
         else snprintf(buf, sizeof(buf), "attack power %d", r.before);
         tw = font->CalcTextSizeA(small, FLT_MAX, 0, buf).x;
         Shadowed(small, ImVec2(cx - tw * 0.5f, y), dim, buf);
