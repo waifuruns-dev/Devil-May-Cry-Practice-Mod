@@ -163,6 +163,15 @@ bool LoadConfig(const std::wstring& path, Config& out) {
             std::string val = Trim(line.substr(eq + 1));
             if (key == "enabled") out.criteriaEnabled = ParseInt(val, 1) != 0;
             else if (key == "showhints") out.criteriaHints = ParseInt(val, 1) != 0;
+        } else if (section == "ifritcharge") {
+            size_t eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            std::string key = Lower(Trim(line.substr(0, eq)));
+            std::string val = Trim(line.substr(eq + 1));
+            if (key == "enabled") out.ifritChargeEnabled = ParseInt(val, 1) != 0;
+            else if (key == "posy") out.ifritChargePosY = (float)ParseDouble(val, out.ifritChargePosY);
+            else if (key == "width") out.ifritChargeWidth = (float)ParseDouble(val, out.ifritChargeWidth);
+            else if (key == "holdseconds") out.ifritChargeHoldSeconds = ParseDouble(val, out.ifritChargeHoldSeconds);
         } else if (section == "debug") {
             size_t eq = line.find('=');
             if (eq == std::string::npos) continue;

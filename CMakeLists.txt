@@ -60,6 +60,7 @@ add_library(dinput8 SHARED
     src/backup.cpp
     src/steam_redirect.cpp
     src/mode.cpp
+    src/ifrit_charge.cpp
     src/dinput8.def
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp

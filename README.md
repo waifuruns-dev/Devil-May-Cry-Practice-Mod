@@ -1,4 +1,4 @@
-# DMC1 Practice Mod (v1.4.1)
+# DMC1 Practice Mod (v1.5.0)
 
 Created by **waifu**.
 
@@ -6,6 +6,7 @@ A practice tool for individual-level (IL) runs of Devil May Cry 1 (HD Collection
 - a mission timer and a room timer
 - personal bests, kept per preset
 - live rank criteria
+- an Ifrit charge bar: charge frames, the max-charge window and what the release did
 - instant mission (F3) and room (F4) restarts
 - presets that drop you into any mission with any loadout, including Nightmare's core states
 - off by default (F10 toggles it); while on, the game saves to a practice file and never to
@@ -25,6 +26,8 @@ Player instructions are in `README.txt` (the one that ships in the release zip).
   - `builder.*` and `presets.*`: building save slots from presets.
   - `menu.*`: the F2 menu and preset editor.
   - `overlay.*`: the timers and the panels.
+  - `ifrit_charge.*`: the Ifrit charge bar (reads the charge counter, the max-charge window bit and
+    the attack power from the player).
   - `mode.*`, `steam_redirect.*`, `backup.*`: the F10 on / off switch, keeping the practice save
     apart from the real one (Steam remote storage writes), and the save backups.
 - `docs/SAVE_FORMAT.md`: notes on the save slot layout (story flags, equipment, devil arm flags,

@@ -1,4 +1,4 @@
-DMC1 PRACTICE MOD  v1.4.1
+DMC1 PRACTICE MOD  v1.5.0
 Devil May Cry HD Collection (PC) - Devil May Cry 1
 Created by waifu
 =================================================
@@ -81,6 +81,20 @@ The grey column says what the next bracket needs: time left, orbs needed, damage
 Targets come from dmc.wiki and can be edited in dmc1_criteria.csv.
 Under the criteria, a reminder of the F1 / F2 / F3 / F4 keys (ShowKeyHints = 0 in the INI
 hides it).
+
+Middle of the screen, a third of the way up: the Ifrit charge bar, while you charge an Ifrit
+attack. It shows:
+  - the charge frames so far (ticks every 10 frames)
+  - the move's max-charge window in green. The game switches it on and off with the move's
+    animation; the bar learns where it is from your charges, so it's marked from the second one
+  - the bar's colour: gold before the window, green while it's on, red once you're past it
+  - under it, what letting go right now would do to Dante's attack power
+After you let go: the frame you released on, MAX / EARLY / LATE, and the attack power the game
+actually set. Every release is also written to dmc1_practice.log. [IfritCharge] in the INI moves
+or resizes it, or turns it off.
+How the game does it: holding the button adds 1 to a charge counter every frame. If you let go
+while the window is on, the move gets its fixed max bonus (x4 attack power on two of the moves,
++768 on Meteor); otherwise the bonus is worked out from the frame count instead.
 
 Personal bests are kept per preset and mission in dmc1_practice_pbs.txt: loading a preset files
 your times under its name, so "DMD LDK" and a Normal setup for the same mission don't mix.
@@ -167,6 +181,7 @@ directed and tested in-game by waifu.
 
 VERSION HISTORY
 ---------------
+1.5.0  Ifrit charge bar: charge frames, the max-charge window and the release result on screen.
 1.4.1  Update-proofing: the last fixed addresses (in-memory save, HP / DT bars, room timer, rank
        criteria, INI addresses) are now found in the game's code at start, like the rest.
 1.4.0  The overlay is drawn before capture software sees the frame (shows in OBS with "Capture

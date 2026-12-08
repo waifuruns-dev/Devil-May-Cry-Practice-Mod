@@ -97,6 +97,12 @@ struct Config {
     bool criteriaEnabled = true;
     bool criteriaHints = true;
 
+    // Ifrit charge bar (middle of the screen while charging an Ifrit attack).
+    bool ifritChargeEnabled = true;
+    float ifritChargePosY = 0.667f;        // bar centre, as a fraction of the screen height from the top
+    float ifritChargeWidth = 560.0f;       // bar width in pixels at 1440p (scaled like the rest)
+    double ifritChargeHoldSeconds = 2.5;   // how long the result stays up after a release
+
     MissionTimerDef missionTimer;
     std::vector<WatchDef> watches;
 };

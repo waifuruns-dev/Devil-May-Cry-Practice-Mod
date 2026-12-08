@@ -11,6 +11,7 @@
 #include "criteria.h"
 #include "capture.h"
 #include "game_addrs.h"
+#include "ifrit_charge.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -585,6 +586,7 @@ void overlay::Update(bool focused) {
     menu::Update(focused);
     dump::Update(focused);
     capture::Update(focused);
+    ifrit_charge::Update();
 }
 
 bool overlay::MissionElapsed(double& frames) {
@@ -747,6 +749,7 @@ void overlay::Draw(bool showStats) {
     if (!showStats) return;
 
     DrawTimerWindow();
+    ifrit_charge::Draw();
 
     if (g_entries.empty()) return;
 
