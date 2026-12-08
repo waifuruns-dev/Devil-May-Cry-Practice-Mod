@@ -25,6 +25,8 @@ bool RewindMission(double frames);
 // Mission restart / preset load: the running mission is abandoned (no finish, no PB), and the
 // game's final-time field changing from the save write is ignored until the next mission starts.
 void AbandonRun();
+// A practice aid was used during the running mission (e.g. the Ifrit charge bar): no PB for it.
+void MarkPractice(const char* why);
 // The mission being played (or last played). False if unknown.
 bool CurrentMission(int& mission);
 }  // namespace overlay

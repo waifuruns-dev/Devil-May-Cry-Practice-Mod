@@ -104,6 +104,7 @@ struct MissionTimer {
     AddressExpr missionAddr;
     int runMission = -1;     // mission of the current/last run, -1 = unknown
     bool practice = false;   // a room restart happened during this run: no PB
+    std::string practiceWhy = "room restart";  // what made it practice (for the PB line)
     bool abandoned = false;  // restart/preset load in progress: ignore final-time changes until the next start
     enum class Result { None, NewPb, Slower, Practice } result = Result::None;
     double resultDelta = 0;  // frames vs previous PB (negative = faster)
@@ -195,6 +196,7 @@ void UpdateTimer() {
         t.result = MissionTimer::Result::None;
         t.runMission = -1;
         t.practice = false;
+        t.practiceWhy = "room restart";
         t.abandoned = false;
         t.critFrozen = false;
         ++g_missionStarts;
@@ -221,7 +223,7 @@ void UpdateTimer() {
 
         if (t.practice) {
             t.result = MissionTimer::Result::Practice;
-            dlog::Write("[MissionTimer] room restart used this run: not counted for PBs");
+            dlog::Write("[MissionTimer] %s used this run: not counted for PBs", t.practiceWhy.c_str());
         } else if (t.runMission >= 0) {
             double previous;
             bool isNew = pb::Submit(g_config.category, t.runMission, final, previous);
@@ -329,7 +331,7 @@ bool PbLine(std::string& text, ImU32& color) {
         text = FormatDelta(t.resultDelta);
         color = IM_COL32(235, 90, 90, 255);    // red
     } else if (t.state == TimerState::Finished && t.result == MissionTimer::Result::Practice) {
-        text = "No PB: room restart used";
+        text = "No PB: " + t.practiceWhy + " used";
         color = IM_COL32(150, 150, 150, 230);
     } else {
         double best;
@@ -492,6 +494,7 @@ void DrawKeyHints() {
         {g_config.menuKey, g_config.presetsEnabled && g_config.menuKey != 0, "Practice menu"},
         {g_config.resetKey, g_config.resetEnabled && g_config.resetKey != 0, "Restart mission"},
         {g_config.roomResetKey, g_config.resetEnabled && g_config.roomResetKey != 0, "Restart room"},
+        {g_config.ifritChargeKey, g_config.ifritChargeEnabled && g_config.ifritChargeKey != 0, "Ifrit charge bar (no PBs)"},
     };
     ImGui::SeparatorText("Keys");
     if (!ImGui::BeginTable("##keys", 2, ImGuiTableFlags_SizingFixedFit)) return;
@@ -586,7 +589,7 @@ void overlay::Update(bool focused) {
     menu::Update(focused);
     dump::Update(focused);
     capture::Update(focused);
-    ifrit_charge::Update();
+    ifrit_charge::Update(focused);
 }
 
 bool overlay::MissionElapsed(double& frames) {
@@ -610,6 +613,7 @@ bool overlay::RewindMission(double frames) {
         return false;
     t.lastStart = start;  // our own write, not a new mission
     t.practice = true;
+    t.practiceWhy = "room restart";
     return true;
 }
 
@@ -627,6 +631,14 @@ void overlay::AbandonRun() {
         dlog::Write("[MissionTimer] run abandoned (restart / preset load)");
     }
     t.abandoned = true;
+}
+
+void overlay::MarkPractice(const char* why) {
+    MissionTimer& t = g_timer;
+    if (t.state != TimerState::Running || t.practice) return;
+    t.practice = true;
+    t.practiceWhy = why;
+    dlog::Write("[MissionTimer] %s on: this run won't count for PBs", why);
 }
 
 ImFont* overlay::TitleFont() { return g_timerFont; }

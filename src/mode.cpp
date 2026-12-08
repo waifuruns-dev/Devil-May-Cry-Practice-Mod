@@ -205,3 +205,5 @@ void mode::Draw() {
     }
     ImGui::End();
 }
+
+void mode::Say(const std::string& message, int ms) { ::Say(message, ms); }

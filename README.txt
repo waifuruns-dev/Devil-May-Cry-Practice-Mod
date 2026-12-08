@@ -58,6 +58,7 @@ KEYS
   F4   restart the room: back to how it was when you came in (door, HP, DT, items, orbs,
        enemies and bosses back, timer set back). Your equipped weapons stay as they are, so you
        can try different loadouts for a room. A mission where you used F4 isn't saved as a PB.
+  F5   Ifrit charge bar on / off (see THE OVERLAY). A mission where it was on isn't saved as a PB.
   F7   save your current loadout as a preset for the mission you're in
 
 All keys can be changed in dmc1_practice.ini (ModOnAtStart = 1 turns the mod on at start).
@@ -82,8 +83,10 @@ Targets come from dmc.wiki and can be edited in dmc1_criteria.csv.
 Under the criteria, a reminder of the F1 / F2 / F3 / F4 keys (ShowKeyHints = 0 in the INI
 hides it).
 
-Middle of the screen, a third of the way up: the Ifrit charge bar, while you charge an Ifrit
-attack. Each frame of the charge (56 frames) is coloured by the damage a release on that frame
+Middle of the screen, a third of the way up: the Ifrit charge bar (F5 turns it on / off; off when
+the game starts). While it is on, the mission you are playing doesn't count for PBs, the same as
+after a room restart: the PB line says "No PB: Ifrit charge bar used". It shows while you charge an
+Ifrit attack. Each frame of the charge (56 frames) is coloured by the damage a release on that frame
 gives: grey up to the full-charge damage, yellow to red above it, and a white arrow over the best
 frame. The frames you've charged so far are bright, the rest dimmed, with a white line on the
 current frame. The cyan line under the bar is the full-charge window. Above the bar: the frame and
@@ -181,7 +184,8 @@ directed and tested in-game by waifu.
 
 VERSION HISTORY
 ---------------
-1.5.0  Ifrit charge bar: charge frames, the max-charge window and the release result on screen.
+1.5.0  Ifrit charge bar (F5): each charge frame coloured by the damage a release gives, the
+       full-charge window and the release result on screen; missions with it on don't set PBs.
        Steam save storage is found with older steam_api64.dll versions too (the 2018 game build);
        the log says which way it was found, or what was missing.
 1.4.1  Update-proofing: the last fixed addresses (in-memory save, HP / DT bars, room timer, rank

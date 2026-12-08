@@ -3,6 +3,7 @@
 #include "game_addrs.h"
 #include "log.h"
 #include "overlay.h"
+#include "mode.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -76,6 +77,8 @@ Charge g_charge;
 Result g_result;
 std::map<int, Window> g_learned;  // per move: earliest / latest window frame seen this session
 std::map<int, int> g_longest;      // per move: longest charge seen this session
+bool g_barOn = false;             // F5
+bool g_keyDown = false;
 
 bool Read(uintptr_t addr, void* out, size_t n) {
     SIZE_T got = 0;
@@ -147,8 +150,23 @@ void LogResult() {
 
 }  // namespace
 
-void ifrit_charge::Update() {
+bool ifrit_charge::On() { return g_config.ifritChargeEnabled && g_barOn; }
+
+void ifrit_charge::Update(bool focused) {
     if (!g_config.ifritChargeEnabled) return;
+    // Toggle key (F5): the bar on / off. While it's on, the running mission can't set a PB,
+    // the same as a room restart.
+    const bool down = focused && g_config.ifritChargeKey && (GetAsyncKeyState(g_config.ifritChargeKey) & 0x8000) != 0;
+    if (down && !g_keyDown) {
+        g_barOn = !g_barOn;
+        dlog::Write("[Ifrit] charge bar %s", g_barOn ? "on" : "off");
+        mode::Say(g_barOn ? "Ifrit charge bar on: missions don't count for PBs while it's on."
+                          : "Ifrit charge bar off.", 3500);
+        if (!g_barOn) { g_charge.active = false; g_result.show = false; }
+    }
+    g_keyDown = down;
+    if (!g_barOn) return;
+    overlay::MarkPractice("Ifrit charge bar");
     const Sample s = ReadSample();
     const ULONGLONG now = GetTickCount64();
 
@@ -237,7 +255,7 @@ ImU32 Lerp(ImU32 a, ImU32 b, float t) {
 }  // namespace
 
 void ifrit_charge::Draw() {
-    if (!g_config.ifritChargeEnabled) return;
+    if (!On()) return;
     const bool live = g_charge.active;
     if (!live && !g_result.show) return;
 

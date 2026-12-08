@@ -13,6 +13,8 @@
 //   player +0x0 / +0x1 / +0x2  state: [1] = move (0x25 Meteor, 0x3D / 0x36 ... see .cpp),
 //                   [2] = step of the move (goes up by one on release)
 namespace ifrit_charge {
-void Update();  // every frame (render thread), whether or not the overlay is shown
+void Update(bool focused);  // every frame (render thread), whether or not the overlay is shown;
+                            // the toggle key turns the bar on / off (on = the mission is practice)
+bool On();
 void Draw();    // between NewFrame and Render
 }  // namespace ifrit_charge

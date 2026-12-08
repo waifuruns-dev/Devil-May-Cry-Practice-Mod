@@ -21,5 +21,6 @@ std::wstring SavePath();    // the file the presets write: the practice file
 void RealSlotChanged(int slot, const std::vector<uint8_t>& data);
 bool WantsDraw();
 void Draw();                // short on-screen messages
+void Say(const std::string& message, int ms = 5000);  // a short on-screen message
 
 }  // namespace mode

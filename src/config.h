@@ -99,6 +99,7 @@ struct Config {
 
     // Ifrit charge bar (middle of the screen while charging an Ifrit attack).
     bool ifritChargeEnabled = true;
+    int ifritChargeKey = 0x74;             // F5: bar on / off (off at start; on = no PBs)
     float ifritChargePosY = 0.667f;        // bar centre, as a fraction of the screen height from the top
     float ifritChargeWidth = 560.0f;       // bar width in pixels at 1440p (scaled like the rest)
     int ifritChargeFrames = 56;            // frames the bar shows (longer only if a charge goes further)
