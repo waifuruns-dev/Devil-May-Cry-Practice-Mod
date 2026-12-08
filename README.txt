@@ -1,4 +1,4 @@
-DMC1 PRACTICE MOD  v1.5.0
+DMC1 PRACTICE MOD  v1.5.1
 Devil May Cry HD Collection (PC) - Devil May Cry 1
 Created by waifu
 =================================================
@@ -185,6 +185,8 @@ directed and tested in-game by waifu.
 
 VERSION HISTORY
 ---------------
+1.5.1  Fix: the game crashed on its first launch (the Steam DRM was still unpacking while the
+       mod looked up Steam's save interface).
 1.5.0  Ifrit charge bar (F5): each charge frame coloured by the damage a release gives, the
        full-charge window and the release result on screen; missions with it on don't set PBs.
        Steam save storage is found with older steam_api64.dll versions too (the 2018 game build);

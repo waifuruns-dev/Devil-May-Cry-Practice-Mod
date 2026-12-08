@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "log.h"
 
@@ -183,24 +184,62 @@ bool HookedStreamClose(void* self, UGCFileWriteStreamHandle_t h) {
 std::string g_rsVersion;        // e.g. "STEAMREMOTESTORAGE_INTERFACE_VERSION014"
 std::string g_rsRoute;          // which route found it (for the log)
 
+// Looks for prefix + 3 digits in a module's data sections. Only memory that is committed and
+// readable right now is scanned: on the first launch the game is still unpacking its Steam DRM
+// and parts of the exe aren't readable yet (reading them crashed the game).
+bool Readable(const MEMORY_BASIC_INFORMATION& mbi) {
+    if (mbi.State != MEM_COMMIT) return false;
+    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+    return (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
+                           PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+}
+
+bool ScanRange(const uint8_t* p, size_t len, const char* prefix, std::string& out) {
+    const size_t n = strlen(prefix);
+    for (size_t j = 0; j + n + 3 <= len; ++j) {
+        if (p[j] != (uint8_t)prefix[0] || memcmp(p + j, prefix, n) != 0) continue;
+        const char* d = reinterpret_cast<const char*>(p + j + n);
+        if (isdigit((unsigned char)d[0]) && isdigit((unsigned char)d[1]) && isdigit((unsigned char)d[2])) {
+            out.assign(reinterpret_cast<const char*>(p + j), n + 3);
+            return true;
+        }
+    }
+    return false;
+}
+
 bool FindString(HMODULE mod, const char* prefix, std::string& out) {
     if (!mod) return false;
     const auto base = reinterpret_cast<const uint8_t*>(mod);
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (!VirtualQuery(base, &mbi, sizeof(mbi)) || !Readable(mbi)) return false;  // headers not readable
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-    const size_t size = nt->OptionalHeader.SizeOfImage, n = strlen(prefix);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
     const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
     for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
         if (!(sec->Characteristics & IMAGE_SCN_MEM_READ) || (sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
         const uint8_t* p = base + sec->VirtualAddress;
-        const size_t len = std::min<size_t>(sec->Misc.VirtualSize, size - sec->VirtualAddress);
-        for (size_t j = 0; j + n + 3 <= len; ++j) {
-            if (memcmp(p + j, prefix, n) != 0) continue;
-            const char* d = reinterpret_cast<const char*>(p + j + n);
-            if (isdigit((unsigned char)d[0]) && isdigit((unsigned char)d[1]) && isdigit((unsigned char)d[2])) {
-                out.assign(reinterpret_cast<const char*>(p + j), n + 3);
-                return true;
+        const uint8_t* end = p + sec->Misc.VirtualSize;
+        // Region by region; a string that straddles two regions is missed, which is fine (it'd
+        // be found in steam_api64.dll, or the default is used).
+        while (p < end && VirtualQuery(p, &mbi, sizeof(mbi))) {
+            const uint8_t* regionEnd = static_cast<const uint8_t*>(mbi.BaseAddress) + mbi.RegionSize;
+            if (regionEnd > end) regionEnd = end;
+            if (regionEnd <= p) break;
+            // Copied out with ReadProcessMemory, which fails instead of crashing if the DRM changes
+            // a page's protection while we read. Chunks overlap by the string length.
+            if (Readable(mbi)) {
+                const size_t n = strlen(prefix) + 3;
+                std::vector<uint8_t> buf(0x10000 + n);
+                for (const uint8_t* q = p; q < regionEnd; q += 0x10000) {
+                    const size_t want = std::min<size_t>(buf.size(), regionEnd - q);
+                    SIZE_T got = 0;
+                    if (!ReadProcessMemory(GetCurrentProcess(), q, buf.data(), want, &got) || got == 0) break;
+                    if (ScanRange(buf.data(), got, prefix, out)) return true;
+                }
             }
+            p = regionEnd;
         }
     }
     return false;

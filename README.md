@@ -1,4 +1,4 @@
-# DMC1 Practice Mod (v1.5.0)
+# DMC1 Practice Mod (v1.5.1)
 
 Created by **waifu**.
 
