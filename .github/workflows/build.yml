@@ -1,0 +1,48 @@
+# Builds dinput8.dll on every push to main and uploads the ready-to-install zip as a build artifact.
+# Pushing a version tag (v1.5.2) also makes a GitHub release with it.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "DMC1-Practice-Mod-${{ github.ref_name }}"
+          New-Item -ItemType Directory -Path pkg | Out-Null
+          Copy-Item build/Release/dinput8.dll pkg/
+          Copy-Item dmc1_practice.ini, dmc1_criteria.csv, README.txt, THIRD-PARTY-NOTICES.txt, LICENSE pkg/
+          Copy-Item fonts pkg/fonts -Recurse
+          Copy-Item presets pkg/presets -Recurse
+          Compress-Archive -Path pkg/* -DestinationPath "$name.zip"
+          "ZIP=$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmc1-practice-mod
+          path: ${{ env.ZIP }}
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP }}
+          generate_release_notes: true

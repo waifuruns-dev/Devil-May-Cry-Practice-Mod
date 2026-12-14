@@ -182,6 +182,7 @@ bool LoadConfig(const std::wstring& path, Config& out) {
             if (key == "dumpkey") out.dumpKey = ParseInt(val, out.dumpKey);
             else if (key == "debugreloadkey") out.debugReloadKey = ParseInt(val, out.debugReloadKey);
             else if (key == "verboselog") out.verboseLog = ParseInt(val, 0) != 0;
+            else if (key == "flagwatch") out.flagWatch = ParseInt(val, 0) != 0;
         } else if (section == "statfix") {
             size_t eq = line.find('=');
             if (eq == std::string::npos) continue;

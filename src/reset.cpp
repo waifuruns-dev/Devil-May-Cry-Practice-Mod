@@ -155,9 +155,40 @@ uint32_t g_roomLoadBlock = 0;      // same for a room restart
 // doors (room loads) and the menus. So for 15s after a restart, once no cutscene has been running
 // for 2s (event bits 0x00C00000 off), clear the bits if they're still set.
 ULONGLONG g_lbWatchUntil = 0, g_lbQuietSince = 0;
+bool g_lbWaitLogged = false;
+
+// Enemies alive in the room, from the game's actor list (same reading as the DMC1 Kill Tracker).
+// Some missions open with a locked-room fight that runs on the scripted-event bit (M12 on DMD: the
+// gate only opens when the game sees that fight end), so the bit is never cleared while one is alive.
+// -1 = unknown (another game build: the list's address is only known for the 2018 Steam build).
+int EnemiesAlive() {
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    uintptr_t list = 0;
+    if (nt->FileHeader.TimeDateStamp == 0x5AB4CAD1) list = 0x4CB6BA0;       // 2018 Steam build
+    else return -1;
+    uint32_t n = 0;
+    if (!Read(base + list, &n, 4) || n > 1024) return -1;
+    int alive = 0;
+    for (uint32_t i = 1; i <= n; ++i) {
+        uintptr_t w = 0;
+        if (!Read(base + list + 8 + 8 * (uintptr_t)i, &w, 8) || w < 0x100000 || w >= 0x10000000) continue;
+        uint32_t flags = 0;
+        uint8_t type = 0;
+        int16_t hp = 0;
+        if (!Read(w + 0x08, &flags, 4) || !Read(w + 0x12, &type, 1) || !Read(w + 0x17A2, &hp, 2)) continue;
+        if (!(flags & 1) || (flags & 0x400)) continue;   // inactive / being removed
+        if (type > 0x1E || type == 0x15 || type == 0x16) continue;  // not an enemy
+        if (type == 0x07 || type == 0x13 || type == 0x19 || type == 0x1C || type == 0x1E) continue;  // boss parts
+        if (type == 0x04 || hp > 0) ++alive;  // 0x04: a swarm of Phantom babies (its own HP reads 1)
+    }
+    return alive;
+}
 void ArmLoadBlockWatch() {
     g_lbWatchUntil = GetTickCount64() + 30000;
     g_lbQuietSince = 0;
+    g_lbWaitLogged = false;
 }
 void UpdateLoadBlockWatch(ULONGLONG now) {
     if (!g_lbWatchUntil) return;
@@ -170,6 +201,15 @@ void UpdateLoadBlockWatch(ULONGLONG now) {
     Read(session + 0x1CB4, &lock, 4);
     if ((ev & 0x00C00000) || (lock & 0x00808000) == 0x00808000) {  // cutscene / scripted event running
         g_lbQuietSince = 0;
+        return;
+    }
+    // A fight is on: the game clears the bit itself when it ends (it opens M12's gate then). Keep
+    // watching until the room is clear, however long the fight takes.
+    if (EnemiesAlive() > 0) {
+        if (!g_lbWaitLogged) dlog::Write("[Reset] scripted-event bit kept: enemies alive in the room");
+        g_lbWaitLogged = true;
+        g_lbQuietSince = 0;
+        if (g_lbWatchUntil < now + 5000) g_lbWatchUntil = now + 5000;
         return;
     }
     if (!g_lbQuietSince) g_lbQuietSince = now;
@@ -185,6 +225,27 @@ void UpdateLoadBlockWatch(ULONGLONG now) {
 // been running for a moment. A switch during a mission's opening cutscene doesn't take (M3).
 ULONGLONG g_equipUntil = 0, g_equipQuietSince = 0;
 void EquipFromSave(const std::vector<uint8_t>& slot);
+// Research (Debug FlagWatch = 1): logs every change in session+0x1F80..0x20FF (save offsets 0x140..0x2BF:
+// story / weapon flags) with the room, e.g. to find the bit the game sets when it gives the Needlegun.
+uint8_t g_fwPrev[0x180] = {};
+bool g_fwHave = false;
+void UpdateFlagWatch() {
+    if (!g_config.flagWatch) return;
+    const uintptr_t session = Deref(kSessionPtr);
+    uint8_t cur[sizeof(g_fwPrev)];
+    if (!session || !Read(session + 0x1F80, cur, sizeof(cur))) { g_fwHave = false; return; }
+    if (g_fwHave) {
+        for (size_t i = 0; i < sizeof(cur); ++i) {
+            if (cur[i] == g_fwPrev[i]) continue;
+            dlog::Write("[FlagWatch] session+%04X (save 0x%03X): %02X -> %02X (bits on %02X, off %02X)",
+                        (unsigned)(0x1F80 + i), (unsigned)(0x140 + i), g_fwPrev[i], cur[i],
+                        (unsigned)(cur[i] & ~g_fwPrev[i]) & 0xFF, (unsigned)(g_fwPrev[i] & ~cur[i]) & 0xFF);
+        }
+    }
+    memcpy(g_fwPrev, cur, sizeof(cur));
+    g_fwHave = true;
+}
+
 void UpdatePendingEquip(ULONGLONG now, const std::vector<uint8_t>& slot) {
     if (!g_equipUntil) return;
     if (now > g_equipUntil) {
@@ -888,6 +949,7 @@ void reset::Update(bool focused, int serial) {
 
     UpdateRoom(focused, missionStarted, now);
     UpdateLoadBlockWatch(now);
+    UpdateFlagWatch();
     if (!g_pending) EnsureDevilArmFlags(now);
 
     if (!g_config.resetEnabled) return;

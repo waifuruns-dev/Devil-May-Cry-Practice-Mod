@@ -176,6 +176,11 @@ Reverse-engineered from the user's saves. "Confirmed" = matches every sample so 
 - Stage manager (dmc1.exe+60B148) byte +6 is the room-transition phase (0 = idle, 1-5 = steps,
   jump table at dmc1.exe+2529F0, task function dmc1.exe+2524C0).
 
+- M12 on DMD opens with a locked-room fight that runs on this bit: the gate only opens when the game
+  sees the fight end and clears it. So the mod never clears the bit while enemies are alive in the
+  room (actor list dmc1.exe+4CB6BA0 on the 2018 build, as in the DMC1 Kill Tracker); once the room
+  is clear and quiet for 2s it still clears a stuck bit.
+
 ## Retry count / carried time (slot 0x844 / 0x848 = session+0x2684 / +0x2688)
 - MissionStart (dmc1.exe+2564A0): if [session+0x2684] != 0, the extra-time field dmc1.exe+4CB6850 is
   set from [session+0x2688], otherwise 0; then [session+0x2684] += 1. The final mission time includes

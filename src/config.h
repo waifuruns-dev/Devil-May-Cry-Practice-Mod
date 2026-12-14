@@ -92,6 +92,7 @@ struct Config {
     int dumpKey = 0;                       // research memory dump key (0 = off; F5 = 0x74)
     bool verboseLog = false;               // detailed tracing in the log
     int debugReloadKey = 0;                // DDMK-style plain room reload (test; 0 = off)
+    bool flagWatch = false;                // log every story / weapon flag change (research)
 
     // Rank criteria section in the stats panel.
     bool criteriaEnabled = true;
